@@ -12,7 +12,9 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         gcc \
+        pkg-config \
         libpq-dev \
+        default-libmysqlclient-dev \
         libmagic1 \
         redis-server \
         supervisor \
