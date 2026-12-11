@@ -336,15 +336,6 @@ if SENTRY_DSN and not DEBUG:
     )
 
 # API Documentation
-API_SERVER_URL = config('API_SERVER_URL', default='').strip()
-SPECTACULAR_SERVERS = []
-if API_SERVER_URL:
-    SPECTACULAR_SERVERS.append({'url': API_SERVER_URL, 'description': 'Máy chủ API (Server)'})
-if DEVELOPMENT:
-    SPECTACULAR_SERVERS.append({'url': 'http://localhost:8000', 'description': 'Máy chủ phát triển cục bộ (Local Dev)'})
-elif not API_SERVER_URL:
-    SPECTACULAR_SERVERS.append({'url': '/', 'description': 'Máy chủ hiện tại (Current Server)'})
-
 SPECTACULAR_SETTINGS = {
     'TITLE': 'API Hệ thống Quản lý Y tế',
     'DESCRIPTION': '''Tài liệu đặc tả API đầy đủ cho Hệ thống Quản lý Y tế Đại học.
@@ -355,7 +346,9 @@ SPECTACULAR_SETTINGS = {
 - **Quản trị viên (super bác sĩ):** Quản lý lịch trình (khung giờ) và cài đặt hệ thống.''',
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
-    'SERVERS': SPECTACULAR_SERVERS,
+    'SERVERS': [
+        {'url': '/', 'description': 'Máy chủ hiện tại (Current Server)'},
+    ],
     'TAGS': [
         {'name': 'Auth', 'description': 'Các endpoint xác thực công khai.'},
         {'name': 'Patient Dashboard', 'description': 'Các endpoint tự phục vụ cho Sinh viên.'},

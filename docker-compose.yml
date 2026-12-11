@@ -15,7 +15,6 @@ services:
       DB_NAME: ${DB_NAME:-medical_api}
       DB_USER: ${DB_USER:-medical_user}
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
-      API_SERVER_URL: ${API_SERVER_URL:-}
       CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://127.0.0.1:6379/0}
       CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://127.0.0.1:6379/0}
     extra_hosts:
