@@ -59,6 +59,12 @@ TRUSTED_PROXY_IPS = [
     if ip.strip()
 ]
 
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in config('CSRF_TRUSTED_ORIGINS', default='').split(',')
+    if origin.strip()
+]
+
 
 # Application definition
 
@@ -341,8 +347,7 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
     'SERVERS': [
-        {'url': 'http://localhost:8000', 'description': 'Máy chủ phát triển cục bộ (Local Dev)'},
-        {'url': 'https://medical-api-ph9p.onrender.com', 'description': 'Máy chủ phát triển (Development)'}
+        {'url': '/', 'description': 'Máy chủ hiện tại (Current Server)'},
     ],
     'TAGS': [
         {'name': 'Auth', 'description': 'Các endpoint xác thực công khai.'},

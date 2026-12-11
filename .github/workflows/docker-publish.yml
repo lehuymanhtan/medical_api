@@ -48,28 +48,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-  trigger-webhook:
-    needs: build-and-push
-    runs-on: ubuntu-latest
-    steps:
-      - name: Trigger Webhook
-        env:
-          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
-        run: |
-          if [ -n "$WEBHOOK_URL" ]; then
-            echo "Triggering webhook..."
-            HTTP_RESPONSE=$(curl -s -w "\nHTTP_STATUS:%{http_code}" $WEBHOOK_URL)
-            HTTP_BODY=$(echo "$HTTP_RESPONSE" | sed -e '$ d')
-            HTTP_STATUS=$(echo "$HTTP_RESPONSE" | tail -n1 | sed -e 's/HTTP_STATUS://')
-            
-            echo "Response Body: $HTTP_BODY"
-            echo "HTTP Status Code: $HTTP_STATUS"
-            
-            if [ "$HTTP_STATUS" -ge 400 ]; then
-              echo "Error: Webhook failed with status $HTTP_STATUS"
-              exit 1
-            fi
-          else
-            echo "WEBHOOK_URL secret is not set, skipping webhook trigger."
-          fi

@@ -17,6 +17,10 @@ if [ "$ENABLE_SWAP" = "true" ]; then
     set -e # Re-enable exit-on-error
 fi
 
+# Ensure bind-mounted directories are writable by the non-root 'django' user
+mkdir -p /app/media /app/logs
+chown -R django:django /app/media /app/logs
+
 echo "Checking and applying database migrations..."
 python manage.py migrate --noinput
 

@@ -1,119 +1,38 @@
-version: '3.8'
-
 services:
-  db:
-    image: mysql:8.0
-    container_name: medical_api_db
-    restart: always
-    environment:
-      MYSQL_DATABASE: ${DB_NAME:-medical_api}
-      MYSQL_USER: ${DB_USER:-medical_user}
-      MYSQL_PASSWORD: ${DB_PASSWORD}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
-    volumes:
-      - mysql_data:/var/lib/mysql
-      - ./backups:/backups
-    ports:
-      - "3306:3306"
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - medical_network
-
-  redis:
-    image: redis:7-alpine
-    container_name: medical_api_redis
-    restart: always
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - medical_network
-
-  web:
-    build: .
-    container_name: medical_api_web
-    restart: always
-    command: gunicorn --bind 0.0.0.0:8000 --workers 4 --threads 2 --timeout 60 --access-logfile - --error-logfile - medical_api.wsgi:application
-    ports:
-      - "8000:8000"
+  medical_api:
+    image: ghcr.io/lehuymanhtan/medical_api:latest
+    container_name: medical_api
+    restart: unless-stopped
     env_file:
       - .env
     environment:
-      - DEBUG=False
-      - DB_ENGINE=${DB_ENGINE:-mysql}
-      - DB_HOST=db
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - CELERY_RESULT_BACKEND=redis://redis:6379/0
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      PORT: ${PORT:-8000}
+      DEVELOPMENT: ${DEVELOPMENT:-False}
+      DEBUG: ${DEBUG:-False}
+      DB_ENGINE: ${DB_ENGINE:-mysql}
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_NAME: ${DB_NAME:-medical_api}
+      DB_USER: ${DB_USER:-medical_user}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://127.0.0.1:6379/0}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://127.0.0.1:6379/0}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${HOST_PORT:-15000}:${PORT:-8000}"
+    volumes:
+      - ./media:/app/media
+      - ./logs:/app/logs
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health/"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, urllib.request; req = urllib.request.Request(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/api/v1/health/', headers={'X-Forwarded-Proto': 'https'}); urllib.request.urlopen(req, timeout=5)",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
-    networks:
-      - medical_network
-
-  celery_worker:
-    build: .
-    container_name: medical_api_celery_worker
-    restart: always
-    command: celery -A medical_api worker -l info
-    env_file:
-      - .env
-    environment:
-      - DEBUG=False
-      - DB_ENGINE=${DB_ENGINE:-mysql}
-      - DB_HOST=db
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - CELERY_RESULT_BACKEND=redis://redis:6379/0
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - medical_network
-
-  celery_beat:
-    build: .
-    container_name: medical_api_celery_beat
-    restart: always
-    command: celery -A medical_api beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler
-    env_file:
-      - .env
-    environment:
-      - DEBUG=False
-      - DB_ENGINE=${DB_ENGINE:-mysql}
-      - DB_HOST=db
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - CELERY_RESULT_BACKEND=redis://redis:6379/0
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - medical_network
-
-volumes:
-  mysql_data:
-  redis_data:
-
-networks:
-  medical_network:
-    driver: bridge
