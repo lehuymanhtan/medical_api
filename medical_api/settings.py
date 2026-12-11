@@ -59,6 +59,12 @@ TRUSTED_PROXY_IPS = [
     if ip.strip()
 ]
 
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in config('CSRF_TRUSTED_ORIGINS', default='').split(',')
+    if origin.strip()
+]
+
 
 # Application definition
 
