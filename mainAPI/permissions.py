@@ -146,7 +146,7 @@ class IsDoctorOrOwnerReadOnly(permissions.BasePermission):
         # Students can only view their own data
         if request.user.role == User.Role.STUDENT:
             # Only allow safe methods (GET, HEAD, OPTIONS)
-            if request.method in permissions.READONLY_METHODS:
+            if request.method in permissions.SAFE_METHODS:
                 if hasattr(obj, 'patient'):
                     return obj.patient == request.user
                 elif hasattr(obj, 'examination'):

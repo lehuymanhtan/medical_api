@@ -142,7 +142,7 @@ class ExaminationViewSet(viewsets.ModelViewSet):
             )
         ]
     )
-    def update(self, request, pk=None):
+    def update(self, request, *args, **kwargs):
         """
         PUT /examinations/{id}
         Update examination (draft only)
@@ -197,7 +197,6 @@ class ExaminationViewSet(viewsets.ModelViewSet):
                 'Finalize Examination',
                 value={
                     'final_diagnosis': 'Cảm cúm mùa',
-                    'prescription': 'Paracetamol 500mg, 3 lần/ngày. Nghỉ ngơi ít nhất 3 ngày.',
                     'notes': 'Tái khám sau 3 ngày nếu triệu chứng không cải thiện'
                 },
                 request_only=True,
@@ -241,7 +240,11 @@ class ExaminationViewSet(viewsets.ModelViewSet):
                 },
                 additional_data={
                     'final_diagnosis': finalized_examination.final_diagnosis,
-                    'prescription': finalized_examination.prescription,
+                    'medicines': list(
+                        finalized_examination.medicines.values(
+                            'name', 'morning', 'evening', 'before_meal', 'quantity', 'summary'
+                        )
+                    ),
                 },
                 ip_address=get_client_ip(request),
                 user_agent=request.META.get('HTTP_USER_AGENT', '')[:500],
