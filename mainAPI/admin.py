@@ -1,5 +1,11 @@
+import uuid
+
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm, UsernameField
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+
 from .models import (
     User, PatientProfile, DoctorProfile, Appointment, 
     Examination, Prescription, Ticket, TicketReply, UploadedFile, AuditLog,
@@ -7,8 +13,120 @@ from .models import (
 )
 
 
+def _build_placeholder_email(username: str, exclude_pk=None) -> str:
+    candidate = f"{username}@placeholder.local".lower()
+    try:
+        validate_email(candidate)
+    except ValidationError:
+        candidate = f"user-{uuid.uuid4().hex[:12]}@placeholder.local"
+
+    qs = User.objects.filter(email__iexact=candidate)
+    if exclude_pk is not None:
+        qs = qs.exclude(pk=exclude_pk)
+    if qs.exists():
+        candidate = f"user-{uuid.uuid4().hex[:12]}@placeholder.local"
+    return candidate
+
+
+class UserAdminFormCleanMixin:
+    auto_populate_student_id = False
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if 'email' in self.fields:
+            self.fields['email'].required = False
+            self.fields['email'].help_text = (
+                "Để trống sẽ tự động tạo email tạm (<username>@placeholder.local)."
+            )
+
+    def clean_student_id(self):
+        value = (self.cleaned_data.get('student_id') or '').strip()
+        return value or None
+
+    def clean(self):
+        cleaned_data = super().clean()
+        exclude_pk = self.instance.pk if self.instance and not self.instance._state.adding else None
+
+        username = (
+            cleaned_data.get('username')
+            or (getattr(self.instance, 'username', '') if exclude_pk else '')
+            or ''
+        ).strip()
+        if username and 'username' not in self.errors:
+            qs = User.objects.filter(username__iexact=username)
+            if exclude_pk is not None:
+                qs = qs.exclude(pk=exclude_pk)
+            if qs.exists():
+                self.add_error('username', f"Username '{username}' đã tồn tại.")
+
+        raw_email = (cleaned_data.get('email') or '').strip().lower()
+        if raw_email:
+            qs = User.objects.filter(email__iexact=raw_email)
+            if exclude_pk is not None:
+                qs = qs.exclude(pk=exclude_pk)
+            if qs.exists():
+                self.add_error('email', f"Email '{raw_email}' đã được sử dụng.")
+            cleaned_data['email'] = raw_email
+        elif username:
+            cleaned_data['email'] = _build_placeholder_email(username, exclude_pk=exclude_pk)
+
+        role = cleaned_data.get('role')
+        student_id = cleaned_data.get('student_id') or None
+        if self.auto_populate_student_id and role == User.Role.STUDENT and not student_id and username:
+            student_id = username
+
+        if student_id:
+            qs = User.objects.filter(student_id__iexact=student_id)
+            if exclude_pk is not None:
+                qs = qs.exclude(pk=exclude_pk)
+            if qs.exists():
+                self.add_error('student_id', f"Mã sinh viên '{student_id}' đã tồn tại.")
+        cleaned_data['student_id'] = student_id
+
+        return cleaned_data
+
+
+class CustomUserCreationForm(UserAdminFormCleanMixin, AdminUserCreationForm):
+    auto_populate_student_id = True
+
+    class Meta(AdminUserCreationForm.Meta):
+        model = User
+        fields = (
+            'username',
+            'full_name',
+            'email',
+            'role',
+            'student_id',
+            'cohort',
+            'class_name',
+            'phone_number',
+            'sex',
+            'date_of_birth',
+            'address',
+            'is_active',
+            'is_staff',
+            'is_superuser',
+        )
+        field_classes = {'username': UsernameField}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if 'role' in self.fields and not self.initial.get('role'):
+            self.fields['role'].initial = User.Role.STUDENT
+
+
+class CustomUserChangeForm(UserAdminFormCleanMixin, UserChangeForm):
+    class Meta(UserChangeForm.Meta):
+        model = User
+        fields = '__all__'
+        field_classes = {'username': UsernameField}
+
+
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
+    form = CustomUserChangeForm
+    add_form = CustomUserCreationForm
+
     list_display = ['username', 'full_name', 'email', 'role', 'is_active', 'created_at']
     list_filter = ['role', 'is_active', 'created_at']
     search_fields = ['username', 'email', 'full_name', 'student_id']
@@ -21,7 +139,43 @@ class UserAdmin(BaseUserAdmin):
         ('Permissions', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Important dates', {'fields': ('last_login', 'date_joined', 'created_at', 'updated_at')}),
     )
+    add_fieldsets = (
+        (
+            None,
+            {
+                'classes': ('wide',),
+                'fields': ('username', 'usable_password', 'password1', 'password2'),
+            },
+        ),
+        (
+            'Personal Info',
+            {
+                'fields': (
+                    'full_name',
+                    'email',
+                    'phone_number',
+                    'student_id',
+                    'cohort',
+                    'class_name',
+                    'sex',
+                    'date_of_birth',
+                    'address',
+                ),
+            },
+        ),
+        (
+            'Role & Permissions',
+            {
+                'fields': ('role', 'is_active', 'is_staff', 'is_superuser'),
+            },
+        ),
+    )
     readonly_fields = ['id', 'created_at', 'updated_at', 'date_joined', 'last_login']
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if obj.role == User.Role.STUDENT:
+            PatientProfile.objects.get_or_create(user=obj)
 
 
 @admin.register(PatientProfile)

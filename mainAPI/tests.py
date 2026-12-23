@@ -126,3 +126,103 @@ class ExaminationPrescriptionWorkflowTests(TestCase):
         # Student cannot modify or delete medicines
         forbidden_res = self.client.delete(f'/api/v1/examinations/{exam_id}/medicines/{med_id}/')
         self.assertEqual(forbidden_res.status_code, status.HTTP_403_FORBIDDEN)
+
+class DjangoAdminUserCreationTests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_superuser(
+            username='superadmin',
+            email='superadmin@example.com',
+            password='AdminPassword123!',
+            full_name='Super Admin',
+            role=User.Role.ADMIN,
+        )
+        self.client.force_login(self.superuser)
+
+    def test_admin_add_multiple_users_without_email_creates_profiles_and_avoids_500(self):
+        add_url = '/admin/mainAPI/user/add/'
+
+        # GET add page renders custom fields cleanly
+        get_res = self.client.get(add_url)
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, 'name="full_name"')
+        self.assertContains(get_res, 'name="role"')
+        self.assertContains(get_res, 'name="email"')
+
+        # 1st student without email or student_id
+        res1 = self.client.post(
+            add_url,
+            {
+                'username': 'sv_admin_01',
+                'usable_password': 'true',
+                'password1': 'ValidPass123!',
+                'password2': 'ValidPass123!',
+                'full_name': 'Student Admin 01',
+                'email': '',
+                'role': User.Role.STUDENT,
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(res1.status_code, 302)
+        u1 = User.objects.get(username='sv_admin_01')
+        self.assertEqual(u1.email, 'sv_admin_01@placeholder.local')
+        self.assertEqual(u1.student_id, 'sv_admin_01')
+        self.assertTrue(PatientProfile.objects.filter(user=u1).exists())
+
+        # 2nd student without email (previously crashed with 500 Duplicate entry '' for email)
+        res2 = self.client.post(
+            add_url,
+            {
+                'username': 'sv_admin_02',
+                'usable_password': 'true',
+                'password1': 'ValidPass123!',
+                'password2': 'ValidPass123!',
+                'full_name': 'Student Admin 02',
+                'email': '',
+                'role': User.Role.STUDENT,
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(res2.status_code, 302)
+        u2 = User.objects.get(username='sv_admin_02')
+        self.assertEqual(u2.email, 'sv_admin_02@placeholder.local')
+        self.assertEqual(u2.student_id, 'sv_admin_02')
+        self.assertTrue(PatientProfile.objects.filter(user=u2).exists())
+
+        # Multiple doctors without email or student_id (student_id must stay None, not '')
+        for idx in (1, 2):
+            doc_res = self.client.post(
+                add_url,
+                {
+                    'username': f'dr_admin_{idx}',
+                    'usable_password': 'true',
+                    'password1': 'ValidPass123!',
+                    'password2': 'ValidPass123!',
+                    'full_name': f'Doctor Admin {idx}',
+                    'email': '',
+                    'student_id': '',
+                    'role': User.Role.DOCTOR,
+                    'is_active': 'on',
+                },
+            )
+            self.assertEqual(doc_res.status_code, 302)
+            doc = User.objects.get(username=f'dr_admin_{idx}')
+            self.assertIsNone(doc.student_id)
+            self.assertFalse(PatientProfile.objects.filter(user=doc).exists())
+
+    def test_admin_duplicate_email_or_student_id_returns_form_error_not_500(self):
+        add_url = '/admin/mainAPI/user/add/'
+        dup_res = self.client.post(
+            add_url,
+            {
+                'username': 'new_unique_user',
+                'usable_password': 'true',
+                'password1': 'ValidPass123!',
+                'password2': 'ValidPass123!',
+                'full_name': 'Dup Email User',
+                'email': 'SUPERADMIN@EXAMPLE.COM',
+                'role': User.Role.STUDENT,
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(dup_res.status_code, 200)
+        self.assertFalse(User.objects.filter(username='new_unique_user').exists())
