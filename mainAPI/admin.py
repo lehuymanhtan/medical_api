@@ -8,7 +8,7 @@ from django.core.validators import validate_email
 
 from .models import (
     User, PatientProfile, DoctorProfile, Appointment, 
-    Examination, Prescription, Ticket, TicketReply, UploadedFile, AuditLog,
+    Examination, Prescription, UploadedFile, AuditLog,
     PasswordResetToken
 )
 
@@ -234,67 +234,27 @@ class AppointmentAdmin(admin.ModelAdmin):
 
 @admin.register(Examination)
 class ExaminationAdmin(admin.ModelAdmin):
-    list_display = ['patient', 'doctor', 'status', 'examination_date', 'finalized_at']
+    list_display = ['patient', 'doctor', 'status', 'is_deleted', 'examination_date', 'finalized_at', 'deleted_at']
     list_filter = [
         'status',
+        'is_deleted',
         ('patient', admin.RelatedOnlyFieldListFilter),
         ('doctor', admin.RelatedOnlyFieldListFilter),
         'examination_date',
         'finalized_at',
+        'deleted_at',
     ]
     search_fields = ['patient__full_name', 'doctor__full_name', 'symptoms', 'final_diagnosis']
-    readonly_fields = ['id', 'examination_date', 'finalized_at', 'created_at', 'updated_at']
+    readonly_fields = ['id', 'examination_date', 'finalized_at', 'deleted_at', 'created_at', 'updated_at']
     date_hierarchy = 'examination_date'
     
     fieldsets = (
         ('Identifiers', {'fields': ('id',)}),
-        ('Examination Info', {'fields': ('patient', 'doctor', 'appointment', 'status')}),
+        ('Examination Info', {'fields': ('patient', 'doctor', 'appointment', 'status', 'is_deleted')}),
         ('Clinical Data', {'fields': ('symptoms', 'initial_diagnosis', 'notes')}),
         ('Final Diagnosis', {'fields': ('final_diagnosis',)}),
         ('Vital Signs', {'fields': ('blood_pressure', 'heart_rate', 'temperature')}),
-        ('Timestamps', {'fields': ('examination_date', 'finalized_at', 'created_at', 'updated_at')}),
-    )
-
-
-@admin.register(Ticket)
-class TicketAdmin(admin.ModelAdmin):
-    list_display = ['subject', 'creator', 'assigned_to', 'status', 'created_at', 'resolved_at']
-    list_filter = [
-        'status',
-        ('creator', admin.RelatedOnlyFieldListFilter),
-        ('assigned_to', admin.RelatedOnlyFieldListFilter),
-        'created_at',
-        'resolved_at',
-    ]
-    search_fields = ['subject', 'creator__full_name', 'assigned_to__full_name']
-    readonly_fields = ['id', 'created_at', 'updated_at', 'resolved_at', 'last_reply_at']
-    date_hierarchy = 'created_at'
-    
-    fieldsets = (
-        ('Identifiers', {'fields': ('id',)}),
-        ('Ticket Details', {'fields': ('subject', 'status', 'creator', 'assigned_to')}),
-        ('Related', {'fields': ('related_appointment',)}),
-        ('Timestamps', {'fields': ('created_at', 'updated_at', 'last_reply_at', 'resolved_at')}),
-    )
-
-
-@admin.register(TicketReply)
-class TicketReplyAdmin(admin.ModelAdmin):
-    list_display = ['ticket', 'author', 'is_staff_reply', 'created_at']
-    list_filter = [
-        ('ticket', admin.RelatedOnlyFieldListFilter),
-        ('author', admin.RelatedOnlyFieldListFilter),
-        'is_staff_reply',
-        'created_at',
-    ]
-    search_fields = ['ticket__subject', 'author__full_name', 'content']
-    readonly_fields = ['id', 'created_at', 'updated_at']
-    
-    fieldsets = (
-        ('Identifiers', {'fields': ('id',)}),
-        ('Reply Info', {'fields': ('ticket', 'author', 'is_staff_reply')}),
-        ('Content', {'fields': ('content', 'attachment_url')}),
-        ('Timestamps', {'fields': ('created_at', 'updated_at')}),
+        ('Timestamps', {'fields': ('examination_date', 'finalized_at', 'deleted_at', 'created_at', 'updated_at')}),
     )
 
 
@@ -309,7 +269,7 @@ class UploadedFileAdmin(admin.ModelAdmin):
         ('Identifiers', {'fields': ('id',)}),
         ('File Info', {'fields': ('file', 'file_name', 'file_size', 'mime_type', 'url')}),
         ('Uploaded By', {'fields': ('uploaded_by',)}),
-        ('Associations', {'fields': ('examination', 'ticket_reply')}),
+        ('Associations', {'fields': ('examination',)}),
         ('Timestamp', {'fields': ('created_at',)}),
     )
 
@@ -346,10 +306,10 @@ class PrescriptionAdmin(admin.ModelAdmin):
 
 @admin.register(PasswordResetToken)
 class PasswordResetTokenAdmin(admin.ModelAdmin):
-    list_display = ['user', 'created_at', 'expires_at', 'is_used']
+    list_display = ['user', 'created_at', 'expires_at', 'is_used', 'failed_attempts']
     list_filter = ['is_used', 'created_at']
     search_fields = ['user__full_name', 'user__email']
-    readonly_fields = ['id', 'user', 'token', 'created_at', 'expires_at']
+    readonly_fields = ['id', 'user', 'token', 'failed_attempts', 'created_at', 'expires_at']
 
     def has_add_permission(self, request):
         return False

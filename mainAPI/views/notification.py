@@ -14,6 +14,8 @@ class FCMDeviceTokenViewSet(mixins.CreateModelMixin, mixins.DestroyModelMixin, v
     permission_classes = [IsAuthenticated]
     
     def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return FCMDeviceToken.objects.none()
         return FCMDeviceToken.objects.filter(user=self.request.user)
         
     @extend_schema(

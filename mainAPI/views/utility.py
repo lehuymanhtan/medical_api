@@ -23,7 +23,7 @@ class ImageUploadView(APIView):
         operation_id='uploadImage',
         summary='Upload ảnh lên hệ thống',
         description='''Upload file ảnh và nhận lại URL. Chỉ hỗ trợ định dạng .jpg, .jpeg, .png (tối đa 10MB).
-Dùng cho hồ sơ hoặc đính kèm ticket.''',
+Dùng cho hồ sơ khám bệnh.''',
         request={
             'multipart/form-data': {
                 'type': 'object',

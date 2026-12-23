@@ -28,7 +28,7 @@ from mainAPI.utils.fcm import send_fcm_notification
     partial_update=extend_schema(
         tags=['Queue'],
         summary='Cập nhật trạng thái số thứ tự',
-        description='Bác sĩ/Admin có thể cập nhật các trạng thái (như WAITING, CALLED, CANCELLED).'
+        description='Bác sĩ/Admin có thể cập nhật các trạng thái (WAITING, CALLED, COMPLETED, SKIPPED, CANCELLED).'
     )
 )
 class QueueEntryViewSet(viewsets.ModelViewSet):
@@ -44,28 +44,25 @@ class QueueEntryViewSet(viewsets.ModelViewSet):
         
     def get_queryset(self):
         # Filter queue entries by today
-        today = timezone.now().date()
+        today = timezone.localdate()
         return QueueEntry.objects.filter(date=today).select_related('patient')
         
     def get_serializer_class(self):
         if self.action == 'create':
             return QueueEntryCreateSerializer
-        elif self.action in ['partial_update', 'update', 'call_next']:
+        elif self.action in ['partial_update', 'update']:
             return QueueEntryStatusUpdateSerializer
         return QueueEntrySerializer
 
     def update(self, request, *args, **kwargs):
-        kwargs['partial'] = True
-        return self.partial_update(request, *args, **kwargs)
-        
-    def partial_update(self, request, *args, **kwargs):
         user = request.user
-        
+
         # Only Admin and Doctor can manually update using generic patch mechanism
-        if user.role not in [User.Role.DOCTOR, User.Role.ADMIN]:
+        if user.role not in [User.Role.DOCTOR, User.Role.ADMIN] and not user.is_superuser:
             return Response({'error': 'Chỉ nhân viên y tế mới có quyền cập nhật thủ công. Học sinh vui lòng sử dụng API Cancel nếu muốn hủy.'}, status=status.HTTP_403_FORBIDDEN)
-                
-        return super().partial_update(request, *args, **kwargs)
+
+        kwargs['partial'] = True
+        return super().update(request, *args, **kwargs)
 
     @extend_schema(
         tags=['Queue'],
@@ -103,25 +100,27 @@ class QueueEntryViewSet(viewsets.ModelViewSet):
         if user.role != User.Role.STUDENT:
             return Response({'error': 'Only students can take a number.'}, status=status.HTTP_403_FORBIDDEN)
             
-        today = timezone.now().date()
-        
-        # Ensure user hasn't already taken a number today that is not cancelled
-        existing = QueueEntry.objects.filter(patient=user, date=today).exclude(
-            status=QueueEntry.Status.CANCELLED
-        ).first()
-        if existing:
-            return Response(
-                {'error': 'You already have a valid number for today.', 'number': existing.number},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        today = timezone.localdate()
 
         while True:
             try:
                 with transaction.atomic():
+                    User.objects.select_for_update().get(pk=user.pk)
+                    existing = QueueEntry.objects.filter(
+                        patient=user,
+                        date=today,
+                        status__in=[QueueEntry.Status.WAITING, QueueEntry.Status.CALLED],
+                    ).first()
+                    if existing:
+                        return Response(
+                            {'error': 'You already have a valid number for today.', 'number': existing.number},
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
+
                     max_number_entry = QueueEntry.objects.filter(date=today).aggregate(Max('number'))
                     max_number = max_number_entry['number__max'] or 0
                     new_number = max_number + 1
-                    
+
                     queue_entry = QueueEntry.objects.create(
                         patient=user,
                         date=today,
@@ -138,6 +137,7 @@ class QueueEntryViewSet(viewsets.ModelViewSet):
         tags=['Queue'],
         summary='Gọi bệnh nhân (Call Next)',
         description='Trạng thái số đang chờ được cập nhật thành CALLED và hệ thống tự động gửi FCM Notification tới điện thoại người dùng. Kèm theo thông báo trước cho bệnh nhân còn cách 5 số.',
+        request=None,
         responses={200: QueueEntrySerializer}
     )
     @action(detail=True, methods=['post'])
@@ -160,13 +160,17 @@ class QueueEntryViewSet(viewsets.ModelViewSet):
         send_fcm_notification(queue_entry.patient, title, body, data={'queue_id': str(queue_entry.id)})
         
         # Notification for patient 5 spots away
-        upcoming_number = queue_entry.number + 5
-        today = timezone.now().date()
-        upcoming_entry = QueueEntry.objects.filter(
-            date=today, 
-            number=upcoming_number, 
-            status=QueueEntry.Status.WAITING
-        ).first()
+        today = timezone.localdate()
+        upcoming_entries = list(
+            QueueEntry.objects.filter(
+                date=today,
+                number__gt=queue_entry.number,
+                status=QueueEntry.Status.WAITING,
+            )
+            .select_related('patient')
+            .order_by('number')[4:5]
+        )
+        upcoming_entry = upcoming_entries[0] if upcoming_entries else None
         
         if upcoming_entry:
             upcoming_title = "Sắp đến lượt của bạn!"
@@ -194,11 +198,11 @@ class QueueEntryViewSet(viewsets.ModelViewSet):
         Returns the most recently called queue entry for today,
         or null if no entry has been called yet.
         """
-        today = timezone.now().date()
+        today = timezone.localdate()
         current_entry = (
             QueueEntry.objects
             .filter(date=today, status=QueueEntry.Status.CALLED)
-            .order_by('-number')
+            .order_by('-updated_at', '-number')
             .first()
         )
 

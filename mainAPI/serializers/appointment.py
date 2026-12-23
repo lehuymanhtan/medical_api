@@ -2,8 +2,8 @@
 Appointment Serializers
 """
 from rest_framework import serializers
-from mainAPI.models import Appointment
-from datetime import date
+from django.utils import timezone
+from mainAPI.models import Appointment, User
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
@@ -47,7 +47,7 @@ class AppointmentCreateSerializer(serializers.ModelSerializer):
     
     def validate_appointment_date(self, value):
         """Validate appointment date is not in the past"""
-        if value < date.today():
+        if value < timezone.localdate():
             raise serializers.ValidationError("Appointment date cannot be in the past")
         return value
     
@@ -71,7 +71,12 @@ class AppointmentPatchSerializer(serializers.ModelSerializer):
             'cancellation_reason',
         ]
         extra_kwargs = {
-            'status': {'help_text': 'New status for the appointment (e.g., CANCELLED).'},
+            'status': {
+                'help_text': (
+                    'New status for the appointment. Students can only cancel (CANCELLED); '
+                    'only Doctors/Admins can change status to COMPLETED.'
+                )
+            },
             'new_appointment_date': {'help_text': 'New date if rescheduling (YYYY-MM-DD).'},
             'cancellation_reason': {'help_text': 'Reason for cancellation (required if status is CANCELLED).'},
         }
@@ -80,6 +85,21 @@ class AppointmentPatchSerializer(serializers.ModelSerializer):
         """Validate status transitions"""
         instance = self.instance
         new_status = attrs.get('status', instance.status)
+        request = self.context.get('request')
+
+        if (
+            request
+            and request.user.is_authenticated
+            and not request.user.is_superuser
+            and request.user.role == User.Role.STUDENT
+        ):
+            if 'status' in attrs and attrs['status'] not in (
+                Appointment.Status.CANCELLED,
+                Appointment.Status.PENDING,
+            ):
+                raise serializers.ValidationError({
+                    'status': 'Students can only cancel appointments, not mark them as completed.'
+                })
         
         # Can't modify completed appointments
         if instance.status == Appointment.Status.COMPLETED:
@@ -94,7 +114,7 @@ class AppointmentPatchSerializer(serializers.ModelSerializer):
         
         # Validate rescheduling
         if 'new_appointment_date' in attrs and attrs['new_appointment_date']:
-            if attrs['new_appointment_date'] < date.today():
+            if attrs['new_appointment_date'] < timezone.localdate():
                 raise serializers.ValidationError("New appointment date cannot be in the past")
         
         return attrs

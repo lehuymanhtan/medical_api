@@ -13,7 +13,7 @@ mysqlclient
 Pillow
 python-magic
 
-# Background tasks (for ticket auto-close)
+# Background tasks
 celery
 redis
 django-celery-beat

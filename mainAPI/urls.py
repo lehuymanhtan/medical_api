@@ -12,7 +12,6 @@ from mainAPI.views import (
     PatientViewSet,
     AppointmentViewSet,
     ExaminationViewSet,
-    TicketViewSet,
     ImageUploadView,
     AdminCreateAccountView,
     AdminBatchCreateAccountView,
@@ -33,7 +32,6 @@ router = DefaultRouter()
 # Register viewsets
 router.register(r'appointments', AppointmentViewSet, basename='appointment')
 router.register(r'examinations', ExaminationViewSet, basename='examination')
-router.register(r'tickets', TicketViewSet, basename='ticket')
 router.register(r'queues', QueueEntryViewSet, basename='queue')
 router.register(r'registerNotification', FCMDeviceTokenViewSet, basename='notification')
 
@@ -76,6 +74,6 @@ urlpatterns = [
     path('examinations/<uuid:examination_id>/medicines/', prescription_list, name='examination-medicines-list'),
     path('examinations/<uuid:examination_id>/medicines/<uuid:pk>/', prescription_detail, name='examination-medicines-detail'),
     
-    # Router URLs (appointments, examinations, tickets)
+    # Router URLs (appointments, examinations, queues)
     path('', include(router.urls)),
 ]

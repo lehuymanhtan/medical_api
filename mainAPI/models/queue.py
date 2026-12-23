@@ -37,6 +37,8 @@ class QueueEntry(models.Model):
     class Status(models.TextChoices):
         WAITING = 'WAITING', 'Waiting'
         CALLED = 'CALLED', 'Called'
+        COMPLETED = 'COMPLETED', 'Completed'
+        SKIPPED = 'SKIPPED', 'Skipped'
         CANCELLED = 'CANCELLED', 'Cancelled'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -46,7 +48,7 @@ class QueueEntry(models.Model):
         related_name='queue_entries',
         limit_choices_to={'role': User.Role.STUDENT}
     )
-    date = models.DateField(default=timezone.now)
+    date = models.DateField(default=timezone.localdate)
     number = models.PositiveIntegerField()
     status = models.CharField(
         max_length=20,

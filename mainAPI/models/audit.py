@@ -14,17 +14,13 @@ class AuditLog(models.Model):
         EXAMINATION_CREATED = 'EXAMINATION_CREATED', 'Examination Created'
         EXAMINATION_UPDATED = 'EXAMINATION_UPDATED', 'Examination Updated'
         EXAMINATION_FINALIZED = 'EXAMINATION_FINALIZED', 'Examination Finalized'
+        EXAMINATION_DELETED = 'EXAMINATION_DELETED', 'Examination Deleted'
 
         # Appointment actions
         APPOINTMENT_CREATED = 'APPOINTMENT_CREATED', 'Appointment Created'
         APPOINTMENT_UPDATED = 'APPOINTMENT_UPDATED', 'Appointment Updated'
         APPOINTMENT_CANCELLED = 'APPOINTMENT_CANCELLED', 'Appointment Cancelled'
         APPOINTMENT_COMPLETED = 'APPOINTMENT_COMPLETED', 'Appointment Completed'
-
-        # Ticket actions
-        TICKET_CREATED = 'TICKET_CREATED', 'Ticket Created'
-        TICKET_CLOSED = 'TICKET_CLOSED', 'Ticket Closed'
-        TICKET_ASSIGNED = 'TICKET_ASSIGNED', 'Ticket Assigned'
 
         # Patient data access
         PATIENT_QR_SCANNED = 'PATIENT_QR_SCANNED', 'Patient QR Code Scanned'
@@ -35,6 +31,7 @@ class AuditLog(models.Model):
         USER_LOGIN = 'USER_LOGIN', 'User Login'
         USER_LOGOUT = 'USER_LOGOUT', 'User Logout'
         USER_CHANGE_PASSWORD = 'USER_CHANGE_PASSWORD', 'User Change Password'
+        USER_PASSWORD_RESET = 'USER_PASSWORD_RESET', 'User Password Reset'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 

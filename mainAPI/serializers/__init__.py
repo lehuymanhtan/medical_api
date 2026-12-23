@@ -21,12 +21,6 @@ from .examination import (
     PrescriptionSerializer,
     PrescriptionCreateSerializer,
 )
-from .ticket import (
-    TicketSerializer,
-    TicketDetailSerializer,
-    TicketCreateSerializer,
-    TicketReplySerializer
-)
 from .utility import ImageUploadSerializer
 
 __all__ = [
@@ -42,9 +36,5 @@ __all__ = [
     'ExaminationCreateSerializer',
     'ExaminationUpdateSerializer',
     'ExaminationFinalizeSerializer',
-    'TicketSerializer',
-    'TicketDetailSerializer',
-    'TicketCreateSerializer',
-    'TicketReplySerializer',
     'ImageUploadSerializer',
 ]

@@ -25,6 +25,11 @@ from mainAPI.utils.request import get_client_ip
     ),
     update=extend_schema(
         summary='cập nhật lịch hẹn có id {id}',
+        description='''Cập nhật trạng thái lịch hẹn:
+- **Sinh viên:** Chỉ có thể hủy (`CANCELLED`) hoặc đổi ngày (`new_appointment_date`) lịch hẹn của mình.
+- **Bác sĩ/Admin:** Có thể cập nhật trạng thái (bao gồm chuyển sang `COMPLETED`).''',
+        request=AppointmentPatchSerializer,
+        responses={200: AppointmentSerializer},
         tags=['Scheduling']
     )
 )
@@ -47,6 +52,8 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         """Filter queryset based on user role"""
+        if getattr(self, 'swagger_fake_view', False):
+            return Appointment.objects.none()
         user = self.request.user
         
         if user.role == User.Role.STUDENT:
@@ -55,7 +62,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         elif user.role == User.Role.DOCTOR:
             # Doctors see upcoming, non-completed appointments
             return Appointment.objects.filter(
-                appointment_date__gte=timezone.now().date()
+                appointment_date__gte=timezone.localdate()
             ).exclude(
                 status=Appointment.Status.COMPLETED
             ).select_related('patient')
@@ -166,13 +173,16 @@ Mỗi sinh viên chỉ được đặt một lịch hẹn mỗi ngày.''',
                 status=status.HTTP_409_CONFLICT
             )
     
+    def update(self, request, *args, **kwargs):
+        return self.partial_update(request, *args, **kwargs)
+
     @extend_schema(
         tags=['Scheduling'],
         operation_id='updateAppointment',
         summary='Điều chỉnh lịch hẹn (Hủy/Đổi ngày)',
         description='''Cập nhật trạng thái lịch hẹn:
-- **Bệnh nhân:** Có thể hủy hoặc đổi ngày lịch hẹn của mình.
-- **Bác sĩ/Admin:** Có thể cập nhật trạng thái.''',
+- **Sinh viên:** Chỉ có thể hủy (`CANCELLED`) hoặc đổi ngày (`new_appointment_date`) lịch hẹn của mình.
+- **Bác sĩ/Admin:** Có thể cập nhật trạng thái (bao gồm chuyển sang `COMPLETED`).''',
         request=AppointmentPatchSerializer,
         responses={200: AppointmentSerializer},
         examples=[
@@ -193,7 +203,7 @@ Mỗi sinh viên chỉ được đặt một lịch hẹn mỗi ngày.''',
             )
         ]
     )
-    def partial_update(self, request, pk=None):
+    def partial_update(self, request, pk=None, *args, **kwargs):
         """
         PATCH /appointments/{id}
         Update appointment (cancel/reschedule)

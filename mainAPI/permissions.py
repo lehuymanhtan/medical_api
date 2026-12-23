@@ -91,38 +91,6 @@ class CanCancelOwnAppointment(permissions.BasePermission):
         return False
 
 
-class IsTicketParticipant(permissions.BasePermission):
-    """
-    Permission for ticket access
-    - Superusers can access all tickets
-    - Creator can view/reply to their own tickets
-    - Assigned doctor can view/reply
-    - Admins can view all tickets
-    """
-    def has_object_permission(self, request, view, obj):
-        # Superusers can access all tickets
-        if request.user.is_superuser:
-            return True
-        
-        # Admin can access all tickets
-        if request.user.role == User.Role.ADMIN:
-            return True
-        
-        # Creator can access their own ticket
-        if obj.creator == request.user:
-            return True
-        
-        # Assigned doctor can access
-        if obj.assigned_to == request.user:
-            return True
-        
-        # Doctors can view all tickets (for assignment)
-        if request.user.role == User.Role.DOCTOR:
-            return True
-        
-        return False
-
-
 class IsDoctorOrOwnerReadOnly(permissions.BasePermission):
     """
     Permission for examination access

@@ -1,6 +1,7 @@
 """
 User and Patient Profile Serializers
 """
+from django.utils import timezone
 from rest_framework import serializers
 from mainAPI.models import User, PatientProfile, DoctorProfile, Examination
 
@@ -154,10 +155,9 @@ class PatientSummarySerializer(serializers.ModelSerializer):
         ]
     
     def get_age(self, obj) -> int:
-        from datetime import date
         if obj.date_of_birth:
             dob = obj.date_of_birth
-            today = date.today()
+            today = timezone.localdate()
             return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
         return None
     
@@ -171,7 +171,8 @@ class PatientSummarySerializer(serializers.ModelSerializer):
     def _get_last_exam(self, obj):
         if not hasattr(obj, '_last_exam_cached'):
             obj._last_exam_cached = obj.examinations_as_patient.filter(
-                status=Examination.Status.COMPLETED
+                status=Examination.Status.COMPLETED,
+                is_deleted=False,
             ).order_by('-examination_date').first()
         return obj._last_exam_cached
 
@@ -188,7 +189,7 @@ class PatientSummarySerializer(serializers.ModelSerializer):
         last_exam = self._get_last_exam(obj)
         
         if last_exam:
-            return last_exam.examination_date.date()
+            return timezone.localtime(last_exam.examination_date).date()
         return None
 
 
@@ -241,14 +242,28 @@ class CreateAccountSerializer(serializers.Serializer):
     role = serializers.ChoiceField(choices=User.Role.choices, required=False, default=User.Role.STUDENT)
 
     def validate_username(self, value):
-        if User.objects.filter(username=value).exists():
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Username cannot be blank.")
+        if User.objects.filter(username__iexact=value).exists():
             raise serializers.ValidationError(f"Username '{value}' already exists.")
         return value
 
     def validate_email(self, value):
-        if value and User.objects.filter(email=value).exists():
+        value = value.strip().lower()
+        if value and User.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError(f"Email '{value}' is already in use.")
         return value
+
+    def validate(self, attrs):
+        if (
+            attrs.get('role', User.Role.STUDENT) == User.Role.STUDENT
+            and User.objects.filter(student_id__iexact=attrs['username']).exists()
+        ):
+            raise serializers.ValidationError(
+                {'username': f"Student ID '{attrs['username']}' already exists."}
+            )
+        return attrs
 
     def create(self, validated_data):
         username = validated_data['username']
@@ -288,6 +303,41 @@ class BatchCreateAccountSerializer(serializers.Serializer):
     def validate_accounts(self, value):
         if not value:
             raise serializers.ValidationError("At least one account must be provided.")
+
+        seen_usernames = set()
+        duplicate_usernames = []
+        seen_emails = set()
+        duplicate_emails = []
+
+        for account in value:
+            username_raw = account['username'].strip()
+            username_key = username_raw.lower()
+            if username_key in seen_usernames:
+                if username_raw not in duplicate_usernames:
+                    duplicate_usernames.append(username_raw)
+            else:
+                seen_usernames.add(username_key)
+
+            email_key = (account.get('email') or '').strip().lower()
+            if email_key:
+                if email_key in seen_emails:
+                    if email_key not in duplicate_emails:
+                        duplicate_emails.append(email_key)
+                else:
+                    seen_emails.add(email_key)
+
+        errors = []
+        if duplicate_usernames:
+            errors.append(
+                f"Duplicate usernames in batch: {', '.join(duplicate_usernames)}."
+            )
+        if duplicate_emails:
+            errors.append(
+                f"Duplicate emails in batch: {', '.join(duplicate_emails)}."
+            )
+        if errors:
+            raise serializers.ValidationError(" ".join(errors))
+
         return value
 
     def create(self, validated_data):

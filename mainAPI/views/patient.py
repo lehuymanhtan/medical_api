@@ -1,6 +1,7 @@
 """
 Doctor Workflow Views (Patient Lookup)
 """
+import uuid
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -21,7 +22,7 @@ class PatientViewSet(viewsets.GenericViewSet):
     permission_classes = [IsDoctor]
     queryset = User.objects.filter(
         role=User.Role.STUDENT
-    ).select_related('patient_profile').prefetch_related('examinations_as_patient')
+    ).select_related('patient_profile')
     
     @extend_schema(
         tags=['Doctor Workflow'],
@@ -39,6 +40,7 @@ class PatientViewSet(viewsets.GenericViewSet):
         ],
         responses={
             200: PatientSummarySerializer,
+            400: {'description': 'Thiếu hoặc sai định dạng UUID của qr_code'},
             404: {'description': 'Không tìm thấy bệnh nhân'}
         }
     )
@@ -55,9 +57,17 @@ class PatientViewSet(viewsets.GenericViewSet):
                 {'error': 'qr_code parameter is required'},
                 status=status.HTTP_400_BAD_REQUEST
             )
+
+        try:
+            qr_uuid = uuid.UUID(str(qr_code))
+        except (ValueError, TypeError):
+            return Response(
+                {'error': 'Invalid qr_code format. Must be a valid UUID.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         
         # Look up patient by UUID (QR code contains user ID)
-        patient = get_object_or_404(self.get_queryset(), id=qr_code)
+        patient = get_object_or_404(self.get_queryset(), id=qr_uuid)
         
         # Create audit log for QR scan
         AuditLog.objects.create(
@@ -113,7 +123,8 @@ class PatientViewSet(viewsets.GenericViewSet):
         
         # Get examinations
         examinations = Examination.objects.filter(
-            patient=patient
+            patient=patient,
+            is_deleted=False,
         ).select_related('doctor').order_by('-examination_date')
         
         serializer = ExaminationSummarySerializer(examinations, many=True)

@@ -13,7 +13,6 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 from datetime import timedelta
 from pathlib import Path
 from decouple import config
-from celery.schedules import crontab
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -238,12 +237,16 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     ],
     'DEFAULT_THROTTLE_CLASSES': [
-        'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle',
+        'mainAPI.throttles.ClientIPAnonRateThrottle',
+        'mainAPI.throttles.ClientIPUserRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '10/minute',
+        'anon': '30/minute',
         'user': '100/minute',
+        'login': '10/minute',
+        'forgot_password': '5/minute',
+        'reset_password': '5/minute',
+        'token_refresh': '30/minute',
     },
     'DEFAULT_PAGINATION_CLASS': 'mainAPI.pagination.CustomPageNumberPagination',
     'PAGE_SIZE': 20,
@@ -255,6 +258,7 @@ SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(hours=1),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
 }
 
 # CORS Configuration
@@ -267,13 +271,23 @@ CORS_ALLOW_CREDENTIALS = True
 CELERY_BROKER_URL = config('CELERY_BROKER_URL', default='redis://localhost:6379/0')
 CELERY_RESULT_BACKEND = config('CELERY_RESULT_BACKEND', default='redis://localhost:6379/0')
 
-# Celery Beat Schedule (for auto-close tickets)
-CELERY_BEAT_SCHEDULE = {
-    'auto-close-tickets': {
-        'task': 'mainAPI.tasks.auto_close_inactive_tickets',
-        'schedule': crontab(minute='*/5'),  # Every 5 minutes
-    },
-}
+# Cache Configuration
+if DEVELOPMENT:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': CELERY_BROKER_URL,
+        }
+    }
+
+# Celery Beat Schedule
+CELERY_BEAT_SCHEDULE = {}
 
 # Logging Configuration
 LOGGING = {
@@ -341,7 +355,7 @@ SPECTACULAR_SETTINGS = {
     'DESCRIPTION': '''Tài liệu đặc tả API đầy đủ cho Hệ thống Quản lý Y tế Đại học.
     
 **Kiểm soát truy cập dựa trên vai trò (RBAC):**
-- **Sinh viên/Cán bộ (Bệnh nhân):** Có thể đặt lịch hẹn, xem hồ sơ cá nhân, tạo phiếu hỗ trợ.
+- **Sinh viên/Cán bộ (Bệnh nhân):** Có thể đặt lịch hẹn, xem hồ sơ cá nhân.
 - **Bác sĩ:** Có thể xem hồ sơ bệnh nhân, quản lý lịch hẹn, thực hiện khám bệnh.
 - **Quản trị viên (super bác sĩ):** Quản lý lịch trình (khung giờ) và cài đặt hệ thống.''',
     'VERSION': '1.0.0',
@@ -350,13 +364,20 @@ SPECTACULAR_SETTINGS = {
         {'url': '/', 'description': 'Máy chủ hiện tại (Current Server)'},
     ],
     'TAGS': [
-        {'name': 'Auth', 'description': 'Các endpoint xác thực công khai.'},
+        {'name': 'Auth', 'description': 'Các endpoint xác thực công khai và quản lý phiên đăng nhập.'},
         {'name': 'Patient Dashboard', 'description': 'Các endpoint tự phục vụ cho Sinh viên.'},
-        {'name': 'Doctor Workflow', 'description': 'Công cụ cho Bác sĩ (Quét QR, Khám bệnh, Tra cứu bệnh nhân).'},
-        {'name': 'Scheduling', 'description': 'Quản lý Lịch hẹn.'},
-        {'name': 'Consulting', 'description': 'Hệ thống phiếu hỗ trợ/tư vấn.'},
+        {'name': 'Doctor Workflow', 'description': 'Công cụ cho Bác sĩ (Quét QR, Khám bệnh, Kê đơn, Tra cứu bệnh nhân).'},
+        {'name': 'Scheduling', 'description': 'Quản lý Lịch hẹn khám bệnh.'},
+        {'name': 'Queue', 'description': 'Quản lý Hàng đợi và gọi số khám bệnh hàng ngày.'},
+        {'name': 'Notifications', 'description': 'Đăng ký thiết bị nhận thông báo đẩy (FCM).'},
+        {'name': 'Admin', 'description': 'Quản trị tài khoản người dùng.'},
         {'name': 'Utilities', 'description': 'Các tiện ích chung (Upload ảnh, file).'},
     ],
+    'ENUM_NAME_OVERRIDES': {
+        'AppointmentStatusEnum': 'mainAPI.models.appointment.Appointment.Status',
+        'ExaminationStatusEnum': 'mainAPI.models.examination.Examination.Status',
+        'QueueEntryStatusEnum': 'mainAPI.models.queue.QueueEntry.Status',
+    },
     'COMPONENT_SPLIT_REQUEST': True,
     'SCHEMA_PATH_PREFIX': '/api/v1/',
     'POSTPROCESSING_HOOKS': [

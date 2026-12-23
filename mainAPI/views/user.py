@@ -85,7 +85,8 @@ class UserProfileViewSet(viewsets.GenericViewSet):
         Get examination history for current user
         """
         examinations = Examination.objects.filter(
-            patient=request.user
+            patient=request.user,
+            is_deleted=False,
         ).select_related('doctor').order_by('-examination_date')
 
         page = self.paginate_queryset(examinations)
@@ -111,8 +112,9 @@ class UserProfileViewSet(viewsets.GenericViewSet):
         """
         medicines = Prescription.objects.filter(
             examination__patient=request.user,
-            examination__status=Examination.Status.COMPLETED
-        ).select_related('examination').order_by('-examination__examination_date')
+            examination__status=Examination.Status.COMPLETED,
+            examination__is_deleted=False,
+        ).select_related('examination', 'examination__doctor').order_by('-examination__examination_date')
 
         page = self.paginate_queryset(medicines)
         if page is not None:

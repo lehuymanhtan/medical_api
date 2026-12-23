@@ -5,8 +5,9 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db import transaction
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiExample
-from mainAPI.models import Examination, AuditLog, User
+from mainAPI.models import Examination, Appointment, AuditLog, User
 from mainAPI.serializers.examination import (
     ExaminationSerializer,
     ExaminationCreateSerializer,
@@ -32,7 +33,18 @@ from mainAPI.utils.request import get_client_ip
     ),
     destroy=extend_schema(
         summary='Xóa phiên khám bệnh',
-        tags=['Doctor Workflow']
+        description=(
+            'Xóa mềm (soft-delete) phiên khám bệnh ở trạng thái DRAFT. '
+            'Chỉ bác sĩ đã tạo phiên khám (hoặc Admin) mới có quyền xóa. '
+            'Không thể xóa phiên khám đã hoàn tất (COMPLETED).'
+        ),
+        tags=['Doctor Workflow'],
+        responses={
+            204: None,
+            400: {'description': 'Không thể xóa phiên khám đã hoàn tất (COMPLETED)'},
+            403: {'description': 'Chỉ bác sĩ tạo phiên khám hoặc Admin mới có quyền xóa'},
+            404: {'description': 'Không tìm thấy phiên khám'},
+        },
     )
 )
 class ExaminationViewSet(viewsets.ModelViewSet):
@@ -41,7 +53,7 @@ class ExaminationViewSet(viewsets.ModelViewSet):
     - Doctors: Full CRUD access
     - Students: Read-only access to their own examinations
     """
-    queryset = Examination.objects.all().select_related('patient', 'doctor', 'appointment').prefetch_related('medicines')
+    queryset = Examination.objects.filter(is_deleted=False).select_related('patient', 'doctor', 'appointment').prefetch_related('medicines')
     
     def get_permissions(self):
         """
@@ -150,7 +162,11 @@ class ExaminationViewSet(viewsets.ModelViewSet):
         examination = self.get_object()
         
         # Verify doctor owns this examination
-        if examination.doctor != request.user and request.user.role != User.Role.ADMIN:
+        if (
+            examination.doctor != request.user
+            and request.user.role != User.Role.ADMIN
+            and not request.user.is_superuser
+        ):
             return Response(
                 {'error': 'You can only update your own examinations'},
                 status=status.HTTP_403_FORBIDDEN
@@ -184,6 +200,57 @@ class ExaminationViewSet(viewsets.ModelViewSet):
         )
         
         return Response(ExaminationSerializer(updated_examination).data)
+
+    def destroy(self, request, *args, **kwargs):
+        """
+        DELETE /examinations/{id}
+        Soft-delete draft examination
+        """
+        examination = self.get_object()
+
+        # Verify doctor owns this examination (or Admin / superuser)
+        if (
+            examination.doctor != request.user
+            and request.user.role != User.Role.ADMIN
+            and not request.user.is_superuser
+        ):
+            return Response(
+                {'error': 'You can only delete your own examinations'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        if examination.status == Examination.Status.COMPLETED:
+            return Response(
+                {'error': 'Cannot delete finalized examination'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        with transaction.atomic():
+            appointment_id = str(examination.appointment_id) if examination.appointment_id else None
+            if examination.appointment:
+                examination.appointment.status = Appointment.Status.PENDING
+                examination.appointment.save(update_fields=['status', 'updated_at'])
+                examination.appointment = None
+
+            examination.is_deleted = True
+            examination.deleted_at = timezone.now()
+            examination.save(update_fields=['is_deleted', 'deleted_at', 'appointment', 'updated_at'])
+
+            AuditLog.objects.create(
+                user=request.user,
+                action=AuditLog.Action.EXAMINATION_DELETED,
+                model_name='Examination',
+                object_id=examination.id,
+                object_repr=str(examination),
+                additional_data={
+                    'patient_id': str(examination.patient_id),
+                    'appointment_id': appointment_id,
+                },
+                ip_address=get_client_ip(request),
+                user_agent=request.META.get('HTTP_USER_AGENT', '')[:500],
+            )
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
     
     @extend_schema(
         tags=['Doctor Workflow'],
@@ -212,7 +279,11 @@ class ExaminationViewSet(viewsets.ModelViewSet):
         examination = self.get_object()
         
         # Verify doctor owns this examination
-        if examination.doctor != request.user and request.user.role != User.Role.ADMIN:
+        if (
+            examination.doctor != request.user
+            and request.user.role != User.Role.ADMIN
+            and not request.user.is_superuser
+        ):
             return Response(
                 {'error': 'You can only finalize your own examinations'},
                 status=status.HTTP_403_FORBIDDEN

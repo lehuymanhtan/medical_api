@@ -110,7 +110,7 @@ class AdminCreateAccountView(APIView):
 class AdminBatchCreateAccountView(APIView):
     """
     Admin-only endpoint to create multiple user accounts in a single request.
-    The request body is a JSON array of account objects.
+    The request body is a JSON object `{"accounts": [...]}` containing a list of account objects.
     """
     permission_classes = [IsAdmin]
 
@@ -120,8 +120,10 @@ class AdminBatchCreateAccountView(APIView):
         summary='Tạo hàng loạt tài khoản người dùng (Admin)',
         description=(
             'Tạo nhiều tài khoản cùng lúc. '
-            'Body là một JSON array các object tài khoản (cùng định dạng với API tạo đơn lẻ). '
-            'Nếu bất kỳ tài khoản nào không hợp lệ, toàn bộ batch sẽ bị huỷ (atomic).'
+            'Body là một JSON object `{"accounts": [...]}` chứa danh sách các object tài khoản '
+            '(mỗi phần tử cùng định dạng với API tạo đơn lẻ). '
+            'Nếu bất kỳ tài khoản nào không hợp lệ hoặc bị trùng username/email trong batch, '
+            'toàn bộ batch sẽ bị huỷ (atomic).'
         ),
         request=BatchCreateAccountSerializer,
         responses={

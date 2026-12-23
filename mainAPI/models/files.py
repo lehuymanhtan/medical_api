@@ -2,13 +2,12 @@ import uuid
 from django.db import models
 from .user import User
 from .examination import Examination
-from .ticket import TicketReply
 
 
 class UploadedFile(models.Model):
     """
     Track uploaded image files only (.jpg, .jpeg, .png)
-    Can be associated with examinations or ticket replies
+    Can be associated with examinations
     """
     MIME_TYPE_CHOICES = [
         ('image/jpeg', 'JPEG'),
@@ -33,13 +32,6 @@ class UploadedFile(models.Model):
     # Optional associations
     examination = models.ForeignKey(
         Examination,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='attachments'
-    )
-    ticket_reply = models.ForeignKey(
-        TicketReply,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
